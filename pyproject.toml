@@ -1,0 +1,15 @@
+[project]
+name = "birdnet-server"
+version = "0.1.0"
+description = "HTTP ingest server for recorder uploads and BirdNET recognition"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "birdnet",
+    "fastapi",
+    "python-multipart",
+    "uvicorn",
+]
+
+[tool.uv]
+package = false
