@@ -10,23 +10,27 @@ A HTTP server that receives bird songs from clients and recognize the species us
 uv sync
 ```
 
-Run the server with the uv-managed environment:
-```bash
-uv run python server.py -p 8080 --sound-path ./sounds --result-path ./results \
-	--species-list-path ./data/china_species_list.txt
-```
-
 ## Environment setup (pip)
 Install dependencies manually:
 ```bash
-pip install fastapi uvicorn python-multipart birdnet
+pip install fastapi uvicorn python-multipart birdnet ruff
+```
+
+## Development
+Run lint checks:
+```bash
+uv run ruff check
 ```
 
 ## Usage
-Server
+Server:
 ```bash
-python server.py -p 8080 --sound-path ./sounds --result-path ./results \
-	--species-list-path ./data/china_species_list.txt
+scripts/launch-server.sh
+```
+
+Client example:
+```bash
+FILE=bird.wav CLIENT_NAME=local-client SERVER_URL=localhost:8080 scripts/client.sh
 ```
 
 When receiving a request, the server will run BirdNET in a separate process, and
@@ -50,11 +54,6 @@ it is saved as a CSV file in `--result-path`.
 `scripts/launch-server.sh` launches the server and BirdNET process, log stdout and
 stderr, and acts as a watchdog to restart the processes on crash.
 
-Watchdog usage:
-```bash
-chmod +x scripts/launch-server.sh
-scripts/launch-server.sh
-```
 
 Optional environment variables for watchdog:
 - `HOST` (default: `0.0.0.0`)
@@ -67,5 +66,3 @@ Optional environment variables for watchdog:
 
 Architecture notes: see `design.md`.
 API contract: see `API.md`.
-
-Example client: `scripts/client.sh`
