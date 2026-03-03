@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import atexit
 import logging
 import multiprocessing as mp
 import os
@@ -60,6 +61,7 @@ class RecognitionTask:
 
 def setup_logging() -> None:
 	"""Configure process logging format and level."""
+	print("setup logging", file=sys.stderr)
 	logging.basicConfig(
 		level=logging.INFO,
 		format="%(asctime)s %(levelname)s [%(name)s] %(message)s",
@@ -214,6 +216,8 @@ def birdnet_worker(
 		except (EOFError, OSError):
 			LOGGER.error("task queue closed unexpectedly; worker exiting")
 			return
+		
+		LOGGER.info("[worker] received message from task queue: %s", type(message))
 
 		if isinstance(message, str) and message == SHUTDOWN_SENTINEL:
 			LOGGER.info("birdnet worker received shutdown signal")
@@ -293,6 +297,8 @@ def create_app(config: ServerConfig, task_queue: mp.Queue[RecognitionTask | str]
 			client_name=meta.client_name,
 		)
 		try:
+			LOGGER.info("[server] enqueuing recognition task timestamp=%s client_name=%s audio=%s",
+				meta.timestamp, meta.client_name, audio_path)
 			task_queue.put_nowait(task)
 		except queue.Full as error:
 			LOGGER.error("task queue full; dropping upload task")
@@ -353,17 +359,26 @@ def main() -> None:
 		target=birdnet_worker,
 		args=(task_queue, config.species_list_path),
 		name="birdnet-worker",
-		daemon=True,
+		daemon=False,
 	)
 	worker.start()
 	LOGGER.info("birdnet worker started pid=%s", worker.pid)
 
-	install_worker_signal_handlers(worker, task_queue)
-	app = create_app(config, task_queue)
+	def _cleanup_worker() -> None:
+		"""Best-effort worker cleanup during interpreter shutdown."""
+		graceful_shutdown(worker, task_queue)
+
+	atexit.register(_cleanup_worker)
 
 	try:
+		install_worker_signal_handlers(worker, task_queue)
+		app = create_app(config, task_queue)
 		uvicorn.run(app, host=config.host, port=config.port, log_level="info")
 	finally:
+		try:
+			atexit.unregister(_cleanup_worker)
+		except (AttributeError, ValueError):
+			LOGGER.debug("atexit cleanup unregister skipped")
 		graceful_shutdown(worker, task_queue)
 		try:
 			task_queue.close()
